@@ -1,19 +1,19 @@
 import { quat, vec3 } from 'glm';
-
 import { Transform } from '../core/Transform.js';
 
 export class OrbitController {
 
-    constructor(entity, domElement, {
+    constructor(entity, target, domElement, {
         rotation = [0, 0, 0, 1],
-        distance = 2,
+        distance = 4,
         moveSensitivity = 0.004,
         zoomSensitivity = 0.002,
     } = {}) {
-        this.entity = entity;
+        this.entity = entity;   // camera
+        this.target = target;   // the object to follow
         this.domElement = domElement;
 
-        this.rotation = rotation;
+        this.rotation = quat.fromValues(...rotation);
         this.distance = distance;
 
         this.moveSensitivity = moveSensitivity;
@@ -62,13 +62,17 @@ export class OrbitController {
     }
 
     update() {
-        const transform = this.entity.getComponentOfType(Transform);
-        if (!transform) {
-            return;
-        }
+        const camTransform = this.entity.getComponentOfType(Transform);
+        const targetTransform = this.target.getComponentOfType(Transform);
 
-        quat.copy(transform.rotation, this.rotation);
-        vec3.transformQuat(transform.translation, [0, 0, this.distance], this.rotation);
+        if (!camTransform || !targetTransform) return;
+
+        // Camera rotation
+        quat.copy(camTransform.rotation, this.rotation);
+
+        // Compute camera position: rotated offset plus target position
+        const offset = vec3.fromValues(0, 0, this.distance);
+        vec3.transformQuat(offset, offset, this.rotation);  // rotate offset
+        vec3.add(camTransform.translation, targetTransform.translation, offset); // follow target
     }
-
 }

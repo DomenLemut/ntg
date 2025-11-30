@@ -1,72 +1,94 @@
-import { GUI } from 'dat';
+    import { GUI } from 'dat';
 
-import {
-    Camera,
-    Model,
-} from 'engine/core/core.js';
+    import {
+        Camera,
+        Model,
+    } from 'engine/core/core.js';
 
-import { quat } from 'glm';
+    import { quat } from 'glm';
 
-import { ImageLoader } from 'engine/loaders/ImageLoader.js';
-import { GLTFLoader } from 'engine/loaders/GLTFLoader.js';
+    import { ImageLoader } from 'engine/loaders/ImageLoader.js';
+    import { GLTFLoader } from 'engine/loaders/GLTFLoader.js';
 
-import { TouchController } from 'engine/controllers/TouchController.js';
+    import { OrbitController } from 'engine/controllers/OrbitController.js';
+    import { EntityMovementController } from 'engine/controllers/EntityMovementController.js';
+    import { GravityController } from 'engine/controllers/GravityController.js';
 
-import { ResizeSystem } from 'engine/systems/ResizeSystem.js';
-import { UpdateSystem } from 'engine/systems/UpdateSystem.js';
+    import { ResizeSystem } from 'engine/systems/ResizeSystem.js';
+    import { UpdateSystem } from 'engine/systems/UpdateSystem.js';
 
-import { Renderer } from './Renderer.js';
+    import { Renderer } from './Renderer.js';
 
-const canvas = document.querySelector('canvas');
-const renderer = new Renderer(canvas);
-await renderer.initialize();
+    const canvas = document.querySelector('canvas');
+    const renderer = new Renderer(canvas);
+    await renderer.initialize();
 
-const loader = new GLTFLoader();
-await loader.load(new URL('../../../models/monkey/monkey.gltf', import.meta.url));
+    const loader = new GLTFLoader();
+    const modelUrls = [
+        new URL('../../../models/scene/scene.gltf', import.meta.url),
+    ];
 
-const scene = loader.loadScene();
-const camera = loader.loadNode('Camera');
-camera.addComponent(new TouchController(camera, canvas, { distance: 5 }));
+    await Promise.all(modelUrls.map(url => loader.load(url)));
+    const scene = loader.loadScene();
+    const camera = loader.loadNode('Camera');
+    const model = loader.loadNode('Sphere.005');
+    camera.addComponent(new OrbitController(camera, model, canvas));
+    camera.addComponent(new EntityMovementController(model));
 
-const model = loader.loadNode('Suzanne');
-const material = model.getComponentOfType(Model).primitives[0].material;
-material.reflectance = 1;
-material.transmittance = 1;
-material.ior = 0.75;
-material.effect = 0;
+    const material = model.getComponentOfType(Model).primitives[0].material;
+    material.reflectance = 1;
+    material.transmittance = 0;
+    material.ior = 1;
+    material.effect = 0;
 
-const imageLoader = new ImageLoader();
-const environmentImages = await Promise.all([
-    'px.webp',
-    'nx.webp',
-    'py.webp',
-    'ny.webp',
-    'pz.webp',
-    'nz.webp',
-].map(url => imageLoader.load(url)));
-renderer.setEnvironment(environmentImages);
+    const model1 = loader.loadNode('Sphere.001');
+    const model2 = loader.loadNode('Sphere.002');
+    const model3 = loader.loadNode('Sphere.003');
+    const model4 = loader.loadNode('Sphere.004');
 
-function update(t, dt) {
-    for (const entity of scene) {
-        for (const component of entity.components) {
-            component.update?.(t, dt);
+    const planets = [model1, model2, model3, model4];
+    planets.forEach((planet) => {
+        const material = planet.getComponentOfType(Model).primitives[0].material;
+        material.reflectance = 0;
+        material.transmittance = 0;
+        material.ior = 0;
+        material.effect = 0;
+    });
+
+    const imageLoader = new ImageLoader();
+    const environmentImages = await Promise.all([
+        'px.png',
+        'nx.png',
+        'py.png',
+        'ny.png',
+        'pz.png',
+        'nz.png',
+    ].map(url => imageLoader.load(url)));
+
+    renderer.setEnvironment(environmentImages);
+
+    const gravity = new GravityController(model /* astronaut */, planets, {
+        gravityConstant: 5,
+    });
+        
+
+    function update(t, dt) {
+        gravity.update(dt);
+
+        for (const entity of scene) {
+            for (const component of entity.components) {
+                component.update?.(t, dt);
+            }
         }
     }
-}
 
-function render() {
-    renderer.render(scene, camera);
-}
+    function render() {
+        renderer.render(scene, camera);
+    }
 
-function resize({ displaySize: { width, height }}) {
-    camera.getComponentOfType(Camera).aspect = width / height;
-}
+    function resize({ displaySize: { width, height }}) {
+        camera.getComponentOfType(Camera).aspect = width / height;
+    }
 
-new ResizeSystem({ canvas, resize }).start();
-new UpdateSystem({ update, render }).start();
-
-const gui = new GUI();
-gui.add(material, 'reflectance', 0, 1);
-gui.add(material, 'transmittance', 0, 1);
-gui.add(material, 'ior', 0, 1);
-gui.add(material, 'effect', 0, 1);
+    new ResizeSystem({ canvas, resize }).start();
+    new UpdateSystem({ update, render }).start();
